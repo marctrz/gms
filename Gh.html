@@ -1,0 +1,574 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أسعارنا - جملة المصطفى</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.21.3"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f3;color:#19352b;font-family:Tahoma,Arial;padding-bottom:90px}
+header{background:#126b50;color:white;text-align:center;padding:25px 12px;border-radius:0 0 25px 25px;user-select:none}
+header h1{margin:0 0 8px;cursor:default}
+main{width:92%;max-width:550px;margin:20px auto}
+.panel{background:white;border-radius:17px;padding:18px;margin-bottom:15px;box-shadow:0 3px 12px #0000000c}
+button{border:0;border-radius:11px;padding:12px 15px;font-size:15px;cursor:pointer}
+.primary{background:#126b50;color:white;width:100%;font-weight:bold}
+.secondary{background:#e6eee9;color:#126b50}
+.danger{background:#ffe8e8;color:#a52c2c}
+input{width:100%;padding:13px;border:1px solid #ccd8d1;border-radius:10px;margin:7px 0 13px;font-size:16px}
+label{font-size:14px;font-weight:bold}
+video{width:100%;border-radius:13px;background:#111;margin:10px 0}
+.hidden{display:none!important}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eee}
+.row small{color:#68776f}
+.bottom{position:fixed;bottom:0;right:0;left:0;background:white;box-shadow:0 -3px 15px #0002;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;z-index:3}
+.bottom button{background:#126b50;color:white}
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+.modalbox{background:white;border-radius:18px;padding:22px;width:100%;max-width:380px;text-align:center}
+.price{font-size:25px;color:#126b50;font-weight:bold;margin:15px}
+#toast{position:fixed;top:15px;left:50%;transform:translateX(-50%);background:#19352b;color:white;padding:12px 18px;border-radius:12px;z-index:10}
+</style>
+</head>
+
+<body>
+<header>
+<h1 id="secretTitle">أسعارنا</h1>
+<div>أهلاً بك في جملة المصطفى ❤️</div>
+</header>
+
+<main>
+
+<section class="panel" id="home">
+<h2>مرحباً بك</h2>
+<p>امسح باركود المنتج واعرف سعره بسهولة.</p>
+<button class="primary" onclick="startScanner()">امسح واعرف السعر</button>
+</section>
+
+<section class="panel hidden" id="scanner">
+<h3>وجّه الكاميرا نحو الباركود</h3>
+<video id="video" autoplay muted playsinline></video>
+<p id="scanMessage">جاري تشغيل الكاميرا...</p>
+<button class="secondary" onclick="stopScanner()">إيقاف الكاميرا</button>
+</section>
+
+<section class="panel hidden" id="cartSection">
+<h2>سلة المشتريات</h2>
+<div id="cartItems"></div>
+<h3 id="cartTotal">المجموع: 0 د.ع</h3>
+<button class="primary" onclick="checkout()">حاسبني</button>
+<br><br>
+<button class="secondary" style="width:100%" onclick="backToScan()">متابعة التسوق</button>
+</section>
+
+<section class="panel hidden" id="invoice">
+<h2>فاتورة المشتريات</h2>
+<div id="invoiceItems"></div>
+<h3 id="invoiceTotal"></h3>
+<p>شكراً لتسوقكم معنا، نورتونا في جملة المصطفى، زورونا دائماً ❤️</p>
+<button class="primary" onclick="newShopping()">تسوق من جديد</button>
+</section>
+
+<section class="panel hidden" id="adminLogin">
+<h2>دخول الإدارة</h2>
+<label>اسم المستخدم</label>
+<input id="adminUsername" type="text" placeholder="اسم المستخدم">
+<label>رمز الإدارة</label>
+<input id="adminCode" type="password" placeholder="رمز الإدارة">
+<button class="primary" onclick="adminLogin()">دخول الإدارة</button>
+<br><br>
+<button class="secondary" style="width:100%" onclick="backHome()">رجوع</button>
+</section>
+
+<section class="panel hidden" id="admin">
+<h2>لوحة إدارة المنتجات</h2>
+<p id="adminStatus">متصل بقاعدة البيانات</p>
+
+<label>الباركود</label>
+<input id="pBarcode" placeholder="رقم الباركود">
+<button class="secondary" style="width:100%" onclick="scanAdminBarcode()">مسح الباركود بالكاميرا</button>
+
+<br><br>
+<label>اسم المنتج</label>
+<input id="pName" placeholder="اسم المنتج">
+
+<label>السعر بالدينار العراقي</label>
+<input id="pPrice" type="number" min="0" placeholder="السعر">
+
+<button class="primary" onclick="saveProduct()">حفظ المنتج</button>
+
+<hr>
+<h3>المنتجات المسجلة</h3>
+<input id="adminSearch" placeholder="ابحث عن منتج أو باركود" oninput="renderAdmin()">
+<div id="adminProducts"></div>
+
+<br>
+<button class="danger" style="width:100%" onclick="adminLogout()">تسجيل الخروج</button>
+<br><br>
+<button class="secondary" style="width:100%" onclick="backHome()">رجوع للرئيسية</button>
+</section>
+
+</main>
+
+<div class="bottom">
+<div>
+<strong>السلة: <span id="cartCount">0</span></strong>
+<div id="bottomTotal">0 د.ع</div>
+</div>
+<button onclick="showCart()">عرض السلة</button>
+</div>
+
+<div id="productModal" class="modal hidden">
+<div class="modalbox">
+<h3 id="foundName"></h3>
+<div class="price" id="foundPrice"></div>
+<p>تريد تضيفه بالسلة؟</p>
+<button class="primary" onclick="confirmAdd()">نعم، أضف للسلة</button>
+<br><br>
+<button class="secondary" onclick="skipProduct()">لا</button>
+</div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+// Firebase
+const firebaseConfig = {
+ apiKey: "AIzaSyAum_qPGtWrveqFtI2ptVCCFmxGyiblo0w",
+ authDomain: "gold-store-iq.firebaseapp.com",
+ databaseURL: "https://gold-store-iq-default-rtdb.firebaseio.com",
+ projectId: "gold-store-iq",
+ storageBucket: "gold-store-iq.firebasestorage.app",
+ messagingSenderId: "811820387205",
+ appId: "1:811820387205:web:bb6b69438b75bbf52052ec",
+ measurementId: "G-VJJL6Y1K45"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const $ = id => document.getElementById(id);
+const money = n => Number(n).toLocaleString("en-US")+" د.ع";
+
+let products = [];
+let cart = [];
+let scanner = null;
+let pendingProduct = null;
+let scannerRunning = false;
+let scanLock = false;
+let scanPurpose = "customer";
+let productsLoaded = false;
+let adminUnlocked = false;
+
+// الدخول السري: الضغط على العنوان 5 مرات
+let titleClicks = 0;
+let titleClickTimer = null;
+
+$("secretTitle").addEventListener("click",()=>{
+ titleClicks++;
+
+ clearTimeout(titleClickTimer);
+ titleClickTimer=setTimeout(()=>titleClicks=0,2000);
+
+ if(titleClicks>=5){
+  titleClicks=0;
+  openAdminLogin();
+ }
+});
+
+// السلة لمدة ساعتين
+function loadCart(){
+ try{
+  const saved=JSON.parse(localStorage.getItem("asaar_cart_state")||"null");
+  if(saved && Date.now()-saved.lastActive<2*60*60*1000){
+   cart=saved.cart||[];
+  }else{
+   cart=[];
+   localStorage.removeItem("asaar_cart_state");
+  }
+ }catch(e){cart=[]}
+}
+
+function saveCart(){
+ localStorage.setItem("asaar_cart_state",JSON.stringify({
+  cart:cart,
+  lastActive:Date.now()
+ }));
+}
+
+function toast(message){
+ $("toast").textContent=message;
+ $("toast").classList.remove("hidden");
+ setTimeout(()=>$("toast").classList.add("hidden"),2200);
+}
+
+function safe(value){
+ return String(value).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+ })[c]);
+}
+
+function hideSections(){
+ ["home","scanner","cartSection","invoice","admin","adminLogin"]
+ .forEach(id=>$(id).classList.add("hidden"));
+}
+
+function backHome(){
+ stopScanner();
+ hideSections();
+ $("home").classList.remove("hidden");
+}
+
+function showHome(){
+ hideSections();
+ $("home").classList.remove("hidden");
+}
+
+// تحميل المنتجات
+db.ref("products").on("value",snapshot=>{
+ products=[];
+
+ snapshot.forEach(child=>{
+  const p=child.val();
+  if(p){
+   products.push({
+    barcode:child.key,
+    name:p.name||"",
+    price:Number(p.price)||0
+   });
+  }
+ });
+
+ productsLoaded=true;
+
+ if(adminUnlocked && !$("admin").classList.contains("hidden")){
+  renderAdmin();
+ }
+},error=>{
+ console.error(error);
+ toast("تعذر تحميل المنتجات من قاعدة البيانات");
+});
+
+// السلة
+function updateCart(){
+ const count=cart.reduce((s,p)=>s+p.qty,0);
+ const total=cart.reduce((s,p)=>s+p.price*p.qty,0);
+
+ $("cartCount").textContent=count;
+ $("bottomTotal").textContent=money(total);
+ $("cartTotal").textContent="المجموع: "+money(total);
+
+ $("cartItems").innerHTML=cart.map((p,i)=>`
+ <div class="row">
+ <div>
+ <strong>${safe(p.name)}</strong><br>
+ <small>${money(p.price)} × ${p.qty}</small>
+ </div>
+ <div>
+ <button onclick="changeQty(${i},1)">+</button>
+ <button onclick="changeQty(${i},-1)">−</button>
+ <button class="danger" onclick="removeItem(${i})">حذف</button>
+ </div>
+ </div>
+ `).join("")||"<p>السلة فارغة.</p>";
+
+ saveCart();
+}
+
+function changeQty(i,n){
+ cart[i].qty+=n;
+ if(cart[i].qty<=0)cart.splice(i,1);
+ updateCart();
+}
+
+function removeItem(i){
+ cart.splice(i,1);
+ updateCart();
+}
+
+function showCart(){
+ stopScanner();
+ hideSections();
+ $("cartSection").classList.remove("hidden");
+ updateCart();
+}
+
+// الكاميرا
+async function startScanner(){
+ scanPurpose="customer";
+ await openScanner();
+}
+
+async function scanAdminBarcode(){
+ if(!adminUnlocked)return;
+ scanPurpose="admin";
+ await openScanner();
+}
+
+async function openScanner(){
+ if(!productsLoaded && scanPurpose==="customer"){
+  toast("انتظر تحميل الأسعار");
+  return;
+ }
+
+ if(typeof ZXing==="undefined"){
+  toast("تعذر تحميل قارئ الباركود");
+  return;
+ }
+
+ hideSections();
+ $("scanner").classList.remove("hidden");
+
+ scannerRunning=true;
+ scanLock=false;
+
+ try{
+  if(!scanner)scanner=new ZXing.BrowserMultiFormatReader();
+
+  await scanner.decodeFromVideoDevice(undefined,"video",(result,error)=>{
+   if(!scannerRunning || !result || scanLock)return;
+
+   scanLock=true;
+   const code=result.getText();
+
+   if(scanPurpose==="admin"){
+    $("pBarcode").value=code;
+    stopScanner();
+    $("admin").classList.remove("hidden");
+    toast("تم قراءة الباركود");
+   }else{
+    findProduct(code);
+   }
+  });
+
+  $("scanMessage").textContent="الكاميرا جاهزة للمسح";
+ }catch(e){
+  scannerRunning=false;
+  $("scanMessage").textContent="تعذر فتح الكاميرا. تأكد من HTTPS والسماح للكاميرا.";
+ }
+}
+
+function stopScanner(){
+ scannerRunning=false;
+ if(scanner){
+  try{scanner.reset()}catch(e){}
+ }
+}
+
+function findProduct(code){
+ const p=products.find(x=>x.barcode===code);
+
+ if(!p){
+  toast("هذا المنتج غير مسجل، يرجى مراجعة الموظف.");
+  setTimeout(()=>scanLock=false,1800);
+  return;
+ }
+
+ pendingProduct=p;
+ $("foundName").textContent=p.name;
+ $("foundPrice").textContent=money(p.price);
+ $("productModal").classList.remove("hidden");
+}
+
+function beep(){
+ try{
+  const AudioContext=window.AudioContext||window.webkitAudioContext;
+  const ctx=new AudioContext();
+  const oscillator=ctx.createOscillator();
+  const gain=ctx.createGain();
+  oscillator.connect(gain);
+  gain.connect(ctx.destination);
+  oscillator.frequency.value=880;
+  gain.gain.value=0.12;
+  oscillator.start();
+  oscillator.stop(ctx.currentTime+0.12);
+  oscillator.onended=()=>ctx.close();
+ }catch(e){}
+}
+
+function confirmAdd(){
+ if(!pendingProduct)return;
+
+ const old=cart.find(x=>x.barcode===pendingProduct.barcode);
+
+ if(old)old.qty++;
+ else cart.push({...pendingProduct,qty:1});
+
+ pendingProduct=null;
+ $("productModal").classList.add("hidden");
+
+ updateCart();
+ beep();
+ toast("تمت إضافة المنتج للسلة");
+ scanLock=false;
+}
+
+function skipProduct(){
+ pendingProduct=null;
+ $("productModal").classList.add("hidden");
+ scanLock=false;
+}
+
+function backToScan(){
+ hideSections();
+ $("home").classList.remove("hidden");
+ startScanner();
+}
+
+// الفاتورة
+function checkout(){
+ if(!cart.length){
+  toast("السلة فارغة");
+  return;
+ }
+
+ stopScanner();
+ const total=cart.reduce((s,p)=>s+p.price*p.qty,0);
+
+ $("invoiceItems").innerHTML=cart.map(p=>`
+ <div class="row">
+ <span>${safe(p.name)} × ${p.qty}</span>
+ <strong>${money(p.price*p.qty)}</strong>
+ </div>
+ `).join("");
+
+ $("invoiceTotal").textContent="الإجمالي: "+money(total);
+
+ cart=[];
+ saveCart();
+ updateCart();
+
+ hideSections();
+ $("invoice").classList.remove("hidden");
+}
+
+function newShopping(){
+ hideSections();
+ $("home").classList.remove("hidden");
+}
+
+// تسجيل دخول الإدارة باليوزر والرمز فقط
+function openAdminLogin(){
+ stopScanner();
+ hideSections();
+ $("adminLogin").classList.remove("hidden");
+ $("adminUsername").value="";
+ $("adminCode").value="";
+}
+
+function adminLogin(){
+ const username=$("adminUsername").value.trim();
+ const code=$("adminCode").value;
+
+ if(username!=="bbmm" || code!=="hm"){
+  toast("اسم المستخدم أو الرمز غير صحيح");
+  return;
+ }
+
+ adminUnlocked=true;
+ hideSections();
+ $("admin").classList.remove("hidden");
+ renderAdmin();
+ toast("أهلاً بك في لوحة الإدارة");
+}
+
+function adminLogout(){
+ adminUnlocked=false;
+ $("adminUsername").value="";
+ $("adminCode").value="";
+ backHome();
+ toast("تم تسجيل الخروج");
+}
+
+// إضافة وتعديل المنتجات
+async function saveProduct(){
+ if(!adminUnlocked){
+  toast("سجل دخول الإدارة أولاً");
+  return;
+ }
+
+ const barcode=$("pBarcode").value.trim();
+ const name=$("pName").value.trim();
+ const priceText=$("pPrice").value.trim();
+ const price=Number(priceText);
+
+ if(!barcode || !name || priceText==="" || !Number.isFinite(price) || price<0){
+  toast("أدخل الباركود والاسم والسعر بصورة صحيحة");
+  return;
+ }
+
+ try{
+  await db.ref("products/"+barcode).set({
+   name:name,
+   price:price
+  });
+
+  $("pBarcode").value="";
+  $("pName").value="";
+  $("pPrice").value="";
+  toast("تم حفظ المنتج");
+ }catch(e){
+  console.error(e);
+  toast("لم يتم الحفظ. تحقق من صلاحيات قاعدة البيانات");
+ }
+}
+
+function editProduct(barcode){
+ if(!adminUnlocked)return;
+ const p=products.find(x=>x.barcode===barcode);
+ if(!p)return;
+
+ $("pBarcode").value=p.barcode;
+ $("pName").value=p.name;
+ $("pPrice").value=p.price;
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+
+async function deleteProduct(barcode){
+ if(!adminUnlocked)return;
+ if(!confirm("هل تريد حذف هذا المنتج؟"))return;
+
+ try{
+  await db.ref("products/"+barcode).remove();
+  toast("تم حذف المنتج");
+ }catch(e){
+  console.error(e);
+  toast("تعذر الحذف. تحقق من الصلاحيات");
+ }
+}
+
+function renderAdmin(){
+ if(!adminUnlocked)return;
+
+ const q=$("adminSearch").value.trim().toLowerCase();
+
+ const list=products.filter(p=>
+  p.name.toLowerCase().includes(q)||
+  p.barcode.toLowerCase().includes(q)
+ );
+
+ $("adminProducts").innerHTML=list.map(p=>`
+ <div class="row">
+ <div>
+ <strong>${safe(p.name)}</strong><br>
+ <small>${safe(p.barcode)} - ${money(p.price)}</small>
+ </div>
+ <div>
+ <button onclick="editProduct('${safe(p.barcode)}')">تعديل</button>
+ <button class="danger" onclick="deleteProduct('${safe(p.barcode)}')">حذف</button>
+ </div>
+ </div>
+ `).join("")||"<p>لا توجد منتجات.</p>";
+}
+
+// بداية التشغيل
+loadCart();
+updateCart();
+</script>
+</body>
+</html>
